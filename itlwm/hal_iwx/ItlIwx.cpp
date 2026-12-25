@@ -4209,6 +4209,9 @@ iwx_sta_rx_agg(struct iwx_softc *sc, struct ieee80211_node *ni, uint8_t tid,
             splx(s);
             return;
         }
+        // iwx_clear_reorder_buffer() freed the timers when the last session in this slot ended.
+        timeout_set(&rxba->session_timer, iwx_rx_ba_session_expired, rxba);
+        timeout_set(&rxba->reorder_buf.reorder_timer, iwx_reorder_timer_expired, &rxba->reorder_buf);
         rxba->sta_id = IWX_STATION_ID;
         rxba->tid = tid;
         rxba->baid = baid;
