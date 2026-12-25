@@ -1340,10 +1340,11 @@ setSCAN_REQ(OSObject *object,
           sd->ssid,
           ether_sprintf(sd->bssid.octet));
 #endif
-    if (fScanResultWrapping)
-        return 22;
     if (ic->ic_state <= IEEE80211_S_INIT)
         return 22;
+    /* A new scan starts the result list again, even if the last one was not read to its end. */
+    fNextNodeToSend = NULL;
+    fScanResultWrapping = false;
     if (sd->scan_type == APPLE80211_SCAN_TYPE_FAST || sd->scan_type == APPLE80211_SCAN_TYPE_PASSIVE) {
         if (scanSource) {
             scanSource->setTimeoutMS(100);
@@ -1378,10 +1379,11 @@ setSCAN_REQ_MULTIPLE(OSObject *object, struct apple80211_scan_multiple_data *sd)
     for (i = 0; i < sd->ssid_count; i++)
         XYLog("%s index=%d ssid=%s ssid_len=%d\n", __FUNCTION__, i, sd->ssids[i].ssid_bytes, sd->ssids[i].ssid_len);
 #endif
-    if (fScanResultWrapping)
-        return 22;
     if (ic->ic_state <= IEEE80211_S_INIT)
         return 22;
+    /* A new scan starts the result list again, even if the last one was not read to its end. */
+    fNextNodeToSend = NULL;
+    fScanResultWrapping = false;
     ieee80211_begin_cache_bgscan(&ic->ic_ac.ac_if);
     if (scanSource) {
         scanSource->setTimeoutMS(100);
@@ -1394,7 +1396,16 @@ IOReturn AirportItlwm::
 getSCAN_RESULT(OSObject *object, struct apple80211_scan_result **sr)
 {
     struct ieee80211com *ic = fHalService->get80211Controller();
+    struct ieee80211_node *ni;
     
+    if (fNextNodeToSend != NULL) {
+        /* The node may have been freed since the last call, so only compare its address. */
+        RB_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {
+            if (ni == fNextNodeToSend)
+                break;
+        }
+        fNextNodeToSend = ni;
+    }
     if (fNextNodeToSend == NULL) {
         if (fScanResultWrapping) {
             fScanResultWrapping = false;
